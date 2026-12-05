@@ -533,6 +533,7 @@ impl Default for Side {
             damage_dealt: DamageDealt::default(),
             switch_out_move_second_saved_move: Choices::NONE,
             evasion_boost: 0,
+            z_move_used: false,
         }
     }
 }
@@ -874,6 +875,21 @@ pub struct Pokemon {
     pub terastallized: bool,
     pub tera_type: PokemonType,
     pub moves: PokemonMoves,
+    // (PokeSim fork) the type of the Z-Crystal it holds, TYPELESS: none. Kept apart from `item` (which reads
+    // UNKNOWNITEM then): a Z-Crystal can't be removed, so it never changes in a battle.
+    pub z_crystal: PokemonType,
+}
+
+// (PokeSim fork) The type Z-Crystals by item name.
+const Z_CRYSTALS: [(&str, PokemonType); 18] = [("NORMALIUMZ", PokemonType::NORMAL), ("FIRIUMZ", PokemonType::FIRE), ("WATERIUMZ", PokemonType::WATER), ("ELECTRIUMZ", PokemonType::ELECTRIC), ("GRASSIUMZ", PokemonType::GRASS), ("ICIUMZ", PokemonType::ICE), ("FIGHTINIUMZ", PokemonType::FIGHTING), ("POISONIUMZ", PokemonType::POISON), ("GROUNDIUMZ", PokemonType::GROUND), ("FLYINIUMZ", PokemonType::FLYING), ("PSYCHIUMZ", PokemonType::PSYCHIC), ("BUGINIUMZ", PokemonType::BUG), ("ROCKIUMZ", PokemonType::ROCK), ("GHOSTIUMZ", PokemonType::GHOST), ("DRAGONIUMZ", PokemonType::DRAGON), ("DARKINIUMZ", PokemonType::DARK), ("STEELIUMZ", PokemonType::STEEL), ("FAIRIUMZ", PokemonType::FAIRY)];
+
+pub fn z_crystal_from_name(name: &str) -> Option<PokemonType> {
+    let upper = name.to_uppercase();
+    Z_CRYSTALS.iter().find(|(n, _)| *n == upper).map(|(_, t)| *t)
+}
+
+fn z_crystal_name(t: PokemonType) -> Option<&'static str> {
+    Z_CRYSTALS.iter().find(|(_, ty)| *ty == t).map(|(n, _)| *n)
 }
 
 impl Default for Pokemon {
@@ -902,6 +918,7 @@ impl Default for Pokemon {
             mega_evolved: false,
             terastallized: false,
             tera_type: PokemonType::NORMAL,
+            z_crystal: PokemonType::TYPELESS,
             moves: PokemonMoves {
                 m0: Default::default(),
                 m1: Default::default(),
@@ -975,7 +992,7 @@ impl Pokemon {
             self.maxhp,
             self.ability.to_string(),
             self.base_ability.to_string(),
-            self.item.to_string(),
+            z_crystal_name(self.z_crystal).map_or(self.item.to_string(), |n| n.to_string()),
             self.nature.to_string(),
             evs_str,
             self.attack,
@@ -1027,7 +1044,7 @@ impl Pokemon {
             maxhp: split[7].parse::<i16>().unwrap(),
             ability: Abilities::from_str(split[8]).unwrap(),
             base_ability: Abilities::from_str(split[9]).unwrap(),
-            item: Items::from_str(split[10]).unwrap(),
+            item: if z_crystal_from_name(split[10]).is_some() { Items::UNKNOWNITEM } else { Items::from_str(split[10]).unwrap() },
             nature: PokemonNature::from_str(split[11]).unwrap(),
             evs,
             attack: split[13].parse::<i16>().unwrap(),
@@ -1048,6 +1065,7 @@ impl Pokemon {
             mega_evolved: split[26].parse::<bool>().unwrap(),
             terastallized: split[27].parse::<bool>().unwrap(),
             tera_type: PokemonType::from_str(split[28]).unwrap(),
+            z_crystal: z_crystal_from_name(split[10]).unwrap_or(PokemonType::TYPELESS),
         }
     }
 }
@@ -1077,6 +1095,7 @@ pub struct Side {
     pub last_used_move: LastUsedMove,
     pub damage_dealt: DamageDealt,
     pub switch_out_move_second_saved_move: Choices,
+    pub z_move_used: bool, // (PokeSim fork: the side used its Z-Move)
 }
 impl Side {
     fn io_conditional_print(&self) -> String {
@@ -1155,7 +1174,7 @@ impl Side {
             remaining &= remaining - 1;
         }
         format!(
-            "{}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}",
+            "{}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}={}",
             self.pokemon.pkmn[0].serialize(),
             self.pokemon.pkmn[1].serialize(),
             self.pokemon.pkmn[2].serialize(),
@@ -1185,6 +1204,7 @@ impl Side {
             self.force_trapped,
             self.last_used_move.serialize(),
             self.slow_uturn_move,
+            self.z_move_used,
         )
     }
     pub fn deserialize(serialized: &str) -> Side {
@@ -1235,6 +1255,7 @@ impl Side {
             last_used_move: LastUsedMove::deserialize(split[27]),
             damage_dealt: DamageDealt::default(),
             slow_uturn_move: split[28].parse::<bool>().unwrap(),
+            z_move_used: split.get(29).map_or(false, |v| v.parse::<bool>().unwrap_or(false)),
         }
     }
 }
@@ -1953,6 +1974,10 @@ impl State {
                 SideReference::SideOne => self.side_one.get_active().mega_evolved ^= true,
                 SideReference::SideTwo => self.side_two.get_active().mega_evolved ^= true,
             },
+            Instruction::ToggleZMoveUsed(instruction) => match instruction.side_ref {
+                SideReference::SideOne => self.side_one.z_move_used ^= true,
+                SideReference::SideTwo => self.side_two.z_move_used ^= true,
+            },
             Instruction::SetLastUsedMove(instruction) => {
                 self.set_last_used_move(&instruction.side_ref, instruction.last_used_move)
             }
@@ -2154,6 +2179,10 @@ impl State {
             Instruction::ToggleMegaEvolved(instruction) => match instruction.side_ref {
                 SideReference::SideOne => self.side_one.get_active().mega_evolved ^= true,
                 SideReference::SideTwo => self.side_two.get_active().mega_evolved ^= true,
+            },
+            Instruction::ToggleZMoveUsed(instruction) => match instruction.side_ref {
+                SideReference::SideOne => self.side_one.z_move_used ^= true,
+                SideReference::SideTwo => self.side_two.z_move_used ^= true,
             },
             Instruction::SetLastUsedMove(instruction) => {
                 self.set_last_used_move(&instruction.side_ref, instruction.previous_last_used_move)

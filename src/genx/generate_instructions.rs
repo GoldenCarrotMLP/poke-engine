@@ -18,7 +18,7 @@ use crate::instruction::{
     ChangeVolatileStatusDurationInstruction, ChangeWeather, DecrementRestTurnsInstruction,
     DecrementWishInstruction, HealInstruction, RemoveVolatileStatusInstruction,
     SetSecondMoveSwitchOutMoveInstruction, SetSleepTurnsInstruction, ToggleBatonPassingInstruction,
-    ToggleDamageDealtHitSubstituteInstruction, ToggleMegaEvolvedInstruction,
+    ToggleDamageDealtHitSubstituteInstruction, ToggleMegaEvolvedInstruction, ToggleZMoveUsedInstruction,
     ToggleShedTailingInstruction, ToggleTrickRoomInstruction,
 };
 use crate::instruction::{ChangeAbilityInstruction, ToggleTerastallizedInstruction};
@@ -1725,6 +1725,27 @@ fn before_move(
 
     // modify choice if defender has protect active
     if (defending_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::PROTECT)
+        || defending_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::SPIKYSHIELD)
+        || defending_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::BANEFULBUNKER)
+        || defending_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::BURNINGBULWARK)
+        || defending_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::SILKTRAP))
+        && choice.flags.protect
+        && choice.z_move
+        && choice.category != MoveCategory::Status
+    {
+        // (PokeSim fork) a Z-Move hits through protection for a quarter of its damage
+        choice.base_power *= 0.25;
+    } else if (defending_side
         .volatile_statuses
         .contains(&PokemonVolatileStatus::PROTECT)
         || defending_side
@@ -3882,6 +3903,67 @@ fn handle_both_moves(
     }
 }
 
+fn use_z_move(
+    state: &mut State,
+    side_ref: SideReference,
+    choice: &mut Choice,
+    instructions: &mut StateInstructions,
+) {
+    state.get_side(&side_ref).z_move_used = true;
+    instructions
+        .instruction_list
+        .push(Instruction::ToggleZMoveUsed(ToggleZMoveUsedInstruction { side_ref }));
+    if choice.category != MoveCategory::Status {
+        super::zpower::to_z_attack(choice);
+        return;
+    }
+    choice.z_move = true;
+    let z = match super::zmoves::z_status(choice.move_id) {
+        Some(z) => z,
+        None => return,
+    };
+    let side = state.get_side(&side_ref);
+    for (stat, amount) in z.boosts {
+        apply_boost_instruction(side, stat, amount, &side_ref, &side_ref, instructions);
+    }
+    let is_ghost = side.get_active_immutable().has_type(&PokemonType::GHOST);
+    match z.effect {
+        super::zmoves::ZEffect::ClearNegativeBoost => {
+            for stat in [
+                PokemonBoostableStat::Attack,
+                PokemonBoostableStat::Defense,
+                PokemonBoostableStat::SpecialAttack,
+                PokemonBoostableStat::SpecialDefense,
+                PokemonBoostableStat::Speed,
+                PokemonBoostableStat::Accuracy,
+                PokemonBoostableStat::Evasion,
+            ] {
+                let current = side.get_boost_from_boost_enum(&stat);
+                if current < 0 {
+                    apply_boost_instruction(side, &stat, &-current, &side_ref, &side_ref, instructions);
+                }
+            }
+        }
+        super::zmoves::ZEffect::Heal => heal_to_full(side, side_ref, instructions),
+        super::zmoves::ZEffect::Curse if is_ghost => heal_to_full(side, side_ref, instructions),
+        super::zmoves::ZEffect::Curse => {
+            apply_boost_instruction(side, &PokemonBoostableStat::Attack, &1, &side_ref, &side_ref, instructions);
+        }
+        _ => {}
+    }
+}
+
+fn heal_to_full(side: &mut Side, side_ref: SideReference, instructions: &mut StateInstructions) {
+    let active = side.get_active();
+    let amount = active.maxhp - active.hp;
+    if amount > 0 && active.hp > 0 {
+        active.hp += amount;
+        instructions
+            .instruction_list
+            .push(Instruction::Heal(HealInstruction { side_ref, heal_amount: amount }));
+    }
+}
+
 fn run_mega_evolutions(
     state: &mut State,
     s1_mega: bool,
@@ -4088,6 +4170,7 @@ pub fn generate_instructions_from_move_pair(
     let mut side_one_choice;
     let mut s1_tera = false;
     let mut s1_mega = false;
+    let mut s1_z = false;
     let mut s1_replacing_fainted_pkmn = false;
     match side_one_move {
         MoveChoice::Switch(switch_id) => {
@@ -4112,6 +4195,11 @@ pub fn generate_instructions_from_move_pair(
             side_one_choice.move_index = *move_index;
             s1_mega = true;
         }
+        MoveChoice::MoveZ(move_index) => {
+            side_one_choice = state.side_one.get_active().moves[move_index].choice.clone();
+            side_one_choice.move_index = *move_index;
+            s1_z = true;
+        }
         MoveChoice::TeamPreview(_, _, _) => {
             panic!("Team preview should not be handled in generate_instructions_from_move_pair");
         }
@@ -4124,6 +4212,7 @@ pub fn generate_instructions_from_move_pair(
     let mut s2_replacing_fainted_pkmn = false;
     let mut s2_tera = false;
     let mut s2_mega = false;
+    let mut s2_z = false;
     match side_two_move {
         MoveChoice::Switch(switch_id) => {
             if state.side_two.get_active().hp == 0 {
@@ -4147,6 +4236,11 @@ pub fn generate_instructions_from_move_pair(
             side_two_choice.move_index = *move_index;
             s2_mega = true;
         }
+        MoveChoice::MoveZ(move_index) => {
+            side_two_choice = state.side_two.get_active().moves[move_index].choice.clone();
+            side_two_choice.move_index = *move_index;
+            s2_z = true;
+        }
         MoveChoice::TeamPreview(_, _, _) => {
             panic!("Team preview should not be handled in generate_instructions_from_move_pair");
         }
@@ -4157,6 +4251,15 @@ pub fn generate_instructions_from_move_pair(
 
     let mut state_instructions_vec: Vec<StateInstructions> = Vec::with_capacity(4);
     let mut incoming_instructions: StateInstructions = StateInstructions::default();
+
+    // (PokeSim fork) Z-Moves: the side's Z-Move is spent, a status move's Z-Power applies now, an attack becomes its
+    // Z-Move. Applied to the state here and reversed with the rest of incoming_instructions below.
+    if s1_z {
+        use_z_move(state, SideReference::SideOne, &mut side_one_choice, &mut incoming_instructions);
+    }
+    if s2_z {
+        use_z_move(state, SideReference::SideTwo, &mut side_two_choice, &mut incoming_instructions);
+    }
 
     // short-circuit if pursuit hitting a switching target
     // pursuit screws up some assumptions so it's just easier to separate the logic if we detect

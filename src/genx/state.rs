@@ -53,6 +53,7 @@ fn multiply_boost(boost_num: i8, stat_value: i16) -> i16 {
 pub enum MoveChoice {
     MoveTera(PokemonMoveIndex),
     MoveMega(PokemonMoveIndex),
+    MoveZ(PokemonMoveIndex), // (PokeSim fork: the move as a Z-Move)
     Move(PokemonMoveIndex),
     Switch(PokemonIndex),
     TeamPreview(PokemonIndex, PokemonIndex, PokemonIndex), // lead, second, third
@@ -67,6 +68,9 @@ impl MoveChoice {
             }
             MoveChoice::MoveMega(index) => {
                 format!("{}-mega", side.get_active_immutable().moves[&index].id).to_lowercase()
+            }
+            MoveChoice::MoveZ(index) => {
+                format!("{}-z", side.get_active_immutable().moves[&index].id).to_lowercase()
             }
             MoveChoice::Move(index) => {
                 format!("{}", side.get_active_immutable().moves[&index].id).to_lowercase()
@@ -135,6 +139,13 @@ impl MoveChoice {
             while let Some(mv) = move_iter.next() {
                 if format!("{:?}", mv.id).to_lowercase() == move_name {
                     return Some(MoveChoice::MoveTera(move_iter.pokemon_move_index));
+                }
+            }
+        } else if move_name.ends_with("-z") {
+            move_name = move_name[..move_name.len() - 2].to_string();
+            while let Some(mv) = move_iter.next() {
+                if format!("{:?}", mv.id).to_lowercase() == move_name {
+                    return Some(MoveChoice::MoveZ(move_iter.pokemon_move_index));
                 }
             }
         } else if move_name.ends_with("-mega") {
@@ -496,6 +507,7 @@ impl Pokemon {
         taunted: bool,
         can_tera: bool,
         side_can_mega: bool,
+        side_can_z: bool,
     ) {
         let mut iter = self.moves.into_iter();
         while let Some(p) = iter.next() {
@@ -528,6 +540,14 @@ impl Pokemon {
                 }
                 if side_can_mega && self.can_mega_evolve() {
                     vec.push(MoveChoice::MoveMega(iter.pokemon_move_index));
+                }
+                if side_can_z
+                    && super::zpower::can_z_move(
+                        self.z_crystal,
+                        &self.moves[&iter.pokemon_move_index].choice,
+                    )
+                {
+                    vec.push(MoveChoice::MoveZ(iter.pokemon_move_index));
                 }
             }
         }
@@ -1094,6 +1114,10 @@ impl Side {
         true
     }
 
+    pub fn can_use_z(&self) -> bool {
+        !self.z_move_used
+    }
+
     pub fn can_use_mega(&self) -> bool {
         for p in self.pokemon.into_iter() {
             if p.mega_evolved {
@@ -1192,7 +1216,7 @@ impl State {
 
         if self.side_one.force_trapped {
             s1_options.retain(|x| match x {
-                MoveChoice::Move(_) | MoveChoice::MoveTera(_) | MoveChoice::MoveMega(_) => true,
+                MoveChoice::Move(_) | MoveChoice::MoveTera(_) | MoveChoice::MoveMega(_) | MoveChoice::MoveZ(_) => true,
                 MoveChoice::Switch(_) => false,
                 MoveChoice::TeamPreview(_, _, _) => false,
                 MoveChoice::None => true,
@@ -1215,12 +1239,13 @@ impl State {
                 taunted,
                 self.side_one.can_use_tera(),
                 self.side_one.can_use_mega(),
+                self.side_one.can_use_z(),
             );
         }
 
         if self.side_two.force_trapped {
             s2_options.retain(|x| match x {
-                MoveChoice::Move(_) | MoveChoice::MoveTera(_) | MoveChoice::MoveMega(_) => true,
+                MoveChoice::Move(_) | MoveChoice::MoveTera(_) | MoveChoice::MoveMega(_) | MoveChoice::MoveZ(_) => true,
                 MoveChoice::Switch(_) => false,
                 MoveChoice::TeamPreview(_, _, _) => false,
                 MoveChoice::None => true,
@@ -1243,6 +1268,7 @@ impl State {
                 taunted,
                 self.side_two.can_use_tera(),
                 self.side_two.can_use_mega(),
+                self.side_two.can_use_z(),
             );
         }
 
@@ -1332,6 +1358,7 @@ impl State {
                 taunted,
                 self.side_one.can_use_tera(),
                 self.side_one.can_use_mega(),
+                self.side_one.can_use_z(),
             );
             if !self.side_one.trapped(side_two_active) {
                 self.side_one.add_switches(&mut side_one_options);
@@ -1362,6 +1389,7 @@ impl State {
                 taunted,
                 self.side_two.can_use_tera(),
                 self.side_two.can_use_mega(),
+                self.side_two.can_use_z(),
             );
             if !self.side_two.trapped(side_one_active) {
                 self.side_two.add_switches(&mut side_two_options);
