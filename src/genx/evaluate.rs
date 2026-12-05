@@ -7,6 +7,10 @@ use crate::state::{Pokemon, PokemonStatus, Side, State};
 const POKEMON_ALIVE: f32 = 30.0;
 const POKEMON_HP: f32 = 100.0;
 const USED_TERA: f32 = -75.0;
+// (PokeSim fork) a spent Z-Move, as a spent Tera: the search keeps it unless it buys more than this (a plain knockout
+// isn't worth the side's one Z-Move). A side that can't use one (locked: z_move_used from the start) pays it on every
+// leaf alike, so it changes nothing there.
+const USED_Z_MOVE: f32 = -60.0;
 
 const POKEMON_ATTACK_BOOST: f32 = 30.0;
 const POKEMON_DEFENSE_BOOST: f32 = 15.0;
@@ -204,6 +208,9 @@ pub fn evaluate(state: &State) -> f32 {
     if s1_used_tera {
         score += USED_TERA;
     }
+    if state.side_one.z_move_used {
+        score += USED_Z_MOVE;
+    }
     let mut iter = state.side_two.pokemon.into_iter();
     let mut s2_used_tera = false;
     while let Some(pkmn) = iter.next() {
@@ -249,6 +256,9 @@ pub fn evaluate(state: &State) -> f32 {
     }
     if s2_used_tera {
         score -= USED_TERA;
+    }
+    if state.side_two.z_move_used {
+        score -= USED_Z_MOVE;
     }
 
     score += state.side_one.side_conditions.reflect as f32 * REFLECT;
