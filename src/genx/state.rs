@@ -535,7 +535,12 @@ impl Pokemon {
                     continue;
                 }
                 vec.push(MoveChoice::Move(iter.pokemon_move_index));
-                if can_tera {
+                // (PokeSim fork) as Showdown's canTerastallize: not while holding a Z-Crystal or able to Mega Evolve
+                if can_tera
+                    && self.z_crystal == PokemonType::TYPELESS
+                    && !self.mega_evolved
+                    && !self.can_mega_evolve()
+                {
                     vec.push(MoveChoice::MoveTera(iter.pokemon_move_index));
                 }
                 if side_can_mega && self.can_mega_evolve() {

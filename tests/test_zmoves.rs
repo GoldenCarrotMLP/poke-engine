@@ -52,6 +52,15 @@ fn test_z_move_is_offered_for_the_crystals_type_only() {
 }
 
 #[test]
+#[cfg(feature = "terastallization")]
+fn test_a_z_crystal_holder_cannot_terastallize() {
+    let state = fire_state();
+    let (s1, s2) = state.get_all_options();
+    assert!(!s1.iter().any(|c| matches!(c, MoveChoice::MoveTera(_))), "Showdown's canTerastallize: no Tera with a Z-Crystal");
+    assert!(s2.iter().any(|c| matches!(c, MoveChoice::MoveTera(_))), "the other side still may");
+}
+
+#[test]
 fn test_z_move_is_not_offered_once_the_side_used_it() {
     let mut state = fire_state();
     state.side_one.z_move_used = true;
