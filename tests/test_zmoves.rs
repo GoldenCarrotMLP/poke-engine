@@ -148,3 +148,26 @@ fn test_a_state_string_without_the_z_field_still_reads() {
     let again = State::deserialize(&old);
     assert!(!again.side_one.z_move_used && !again.side_two.z_move_used);
 }
+
+#[test]
+#[cfg(feature = "terastallization")]
+fn test_tera_and_z_in_one_turn() {
+    let mut state = fire_state();
+    state.side_one.get_active().tera_type = PokemonType::FIRE;
+    let (s1, _) = state.get_all_options();
+    assert!(s1.contains(&MoveChoice::MoveTeraZ(PokemonMoveIndex::M0)), "both in one move");
+    assert!(!s1.contains(&MoveChoice::MoveTeraZ(PokemonMoveIndex::M1)), "not for Surf");
+    let z = generate(&mut state, MoveChoice::MoveZ(PokemonMoveIndex::M0), MoveChoice::None);
+    let both = generate(&mut state, MoveChoice::MoveTeraZ(PokemonMoveIndex::M0), MoveChoice::None);
+    // Tera Fire on a Normal type: the Z-Move gets the same-type bonus
+    let (z_dmg, both_dmg) = (damage_to_side_two(&z), damage_to_side_two(&both));
+    assert!(both_dmg > z_dmg * 1.4, "z {} tera+z {}", z_dmg, both_dmg);
+    for si in &both {
+        assert!(si.instruction_list.iter().any(|i| matches!(i, Instruction::ToggleTerastallized(_))));
+        assert!(si.instruction_list.iter().any(|i| matches!(i, Instruction::ToggleZMoveUsed(_))));
+    }
+    assert_eq!(MoveChoice::from_string("flamethrower-teraz", &state.side_one), Some(MoveChoice::MoveTeraZ(PokemonMoveIndex::M0)));
+    state.side_one.get_active().tera_type = PokemonType::TYPELESS;
+    let (s1, _) = state.get_all_options();
+    assert!(!s1.iter().any(|c| matches!(c, MoveChoice::MoveTeraZ(_))), "no Tera allowed: no Tera + Z");
+}

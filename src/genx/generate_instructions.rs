@@ -4200,6 +4200,12 @@ pub fn generate_instructions_from_move_pair(
             side_one_choice.move_index = *move_index;
             s1_z = true;
         }
+        MoveChoice::MoveTeraZ(move_index) => {
+            side_one_choice = state.side_one.get_active().moves[move_index].choice.clone();
+            side_one_choice.move_index = *move_index;
+            s1_tera = true;
+            s1_z = true;
+        }
         MoveChoice::TeamPreview(_, _, _) => {
             panic!("Team preview should not be handled in generate_instructions_from_move_pair");
         }
@@ -4239,6 +4245,12 @@ pub fn generate_instructions_from_move_pair(
         MoveChoice::MoveZ(move_index) => {
             side_two_choice = state.side_two.get_active().moves[move_index].choice.clone();
             side_two_choice.move_index = *move_index;
+            s2_z = true;
+        }
+        MoveChoice::MoveTeraZ(move_index) => {
+            side_two_choice = state.side_two.get_active().moves[move_index].choice.clone();
+            side_two_choice.move_index = *move_index;
+            s2_tera = true;
             s2_z = true;
         }
         MoveChoice::TeamPreview(_, _, _) => {

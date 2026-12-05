@@ -54,6 +54,7 @@ pub enum MoveChoice {
     MoveTera(PokemonMoveIndex),
     MoveMega(PokemonMoveIndex),
     MoveZ(PokemonMoveIndex), // (PokeSim fork: the move as a Z-Move)
+    MoveTeraZ(PokemonMoveIndex), // (PokeSim fork: Terastallize, then the move as a Z-Move, one turn)
     Move(PokemonMoveIndex),
     Switch(PokemonIndex),
     TeamPreview(PokemonIndex, PokemonIndex, PokemonIndex), // lead, second, third
@@ -71,6 +72,9 @@ impl MoveChoice {
             }
             MoveChoice::MoveZ(index) => {
                 format!("{}-z", side.get_active_immutable().moves[&index].id).to_lowercase()
+            }
+            MoveChoice::MoveTeraZ(index) => {
+                format!("{}-teraz", side.get_active_immutable().moves[&index].id).to_lowercase()
             }
             MoveChoice::Move(index) => {
                 format!("{}", side.get_active_immutable().moves[&index].id).to_lowercase()
@@ -139,6 +143,13 @@ impl MoveChoice {
             while let Some(mv) = move_iter.next() {
                 if format!("{:?}", mv.id).to_lowercase() == move_name {
                     return Some(MoveChoice::MoveTera(move_iter.pokemon_move_index));
+                }
+            }
+        } else if move_name.ends_with("-teraz") {
+            move_name = move_name[..move_name.len() - 6].to_string();
+            while let Some(mv) = move_iter.next() {
+                if format!("{:?}", mv.id).to_lowercase() == move_name {
+                    return Some(MoveChoice::MoveTeraZ(move_iter.pokemon_move_index));
                 }
             }
         } else if move_name.ends_with("-z") {
@@ -550,6 +561,10 @@ impl Pokemon {
                     )
                 {
                     vec.push(MoveChoice::MoveZ(iter.pokemon_move_index));
+                    // (both in one turn where the state lets it Terastallize: PokeSim's story battles)
+                    if can_tera && self.tera_type != PokemonType::TYPELESS {
+                        vec.push(MoveChoice::MoveTeraZ(iter.pokemon_move_index));
+                    }
                 }
             }
         }
@@ -1218,7 +1233,7 @@ impl State {
 
         if self.side_one.force_trapped {
             s1_options.retain(|x| match x {
-                MoveChoice::Move(_) | MoveChoice::MoveTera(_) | MoveChoice::MoveMega(_) | MoveChoice::MoveZ(_) => true,
+                MoveChoice::Move(_) | MoveChoice::MoveTera(_) | MoveChoice::MoveMega(_) | MoveChoice::MoveZ(_) | MoveChoice::MoveTeraZ(_) => true,
                 MoveChoice::Switch(_) => false,
                 MoveChoice::TeamPreview(_, _, _) => false,
                 MoveChoice::None => true,
@@ -1247,7 +1262,7 @@ impl State {
 
         if self.side_two.force_trapped {
             s2_options.retain(|x| match x {
-                MoveChoice::Move(_) | MoveChoice::MoveTera(_) | MoveChoice::MoveMega(_) | MoveChoice::MoveZ(_) => true,
+                MoveChoice::Move(_) | MoveChoice::MoveTera(_) | MoveChoice::MoveMega(_) | MoveChoice::MoveZ(_) | MoveChoice::MoveTeraZ(_) => true,
                 MoveChoice::Switch(_) => false,
                 MoveChoice::TeamPreview(_, _, _) => false,
                 MoveChoice::None => true,
