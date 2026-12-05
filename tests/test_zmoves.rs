@@ -53,11 +53,15 @@ fn test_z_move_is_offered_for_the_crystals_type_only() {
 
 #[test]
 #[cfg(feature = "terastallization")]
-fn test_a_z_crystal_holder_cannot_terastallize() {
-    let state = fire_state();
-    let (s1, s2) = state.get_all_options();
-    assert!(!s1.iter().any(|c| matches!(c, MoveChoice::MoveTera(_))), "Showdown's canTerastallize: no Tera with a Z-Crystal");
-    assert!(s2.iter().any(|c| matches!(c, MoveChoice::MoveTera(_))), "the other side still may");
+fn test_a_z_crystal_holder_may_terastallize_unless_its_tera_type_is_typeless() {
+    let mut state = fire_state();
+    state.side_one.get_active().tera_type = PokemonType::FIRE;
+    let (s1, _) = state.get_all_options();
+    assert!(s1.contains(&MoveChoice::MoveTera(PokemonMoveIndex::M0)), "Tera and Z: both offered");
+    assert!(s1.contains(&MoveChoice::MoveZ(PokemonMoveIndex::M0)));
+    state.side_one.get_active().tera_type = PokemonType::TYPELESS;
+    let (s1, _) = state.get_all_options();
+    assert!(!s1.iter().any(|c| matches!(c, MoveChoice::MoveTera(_))), "Typeless: the battle says no Tera");
 }
 
 #[test]
