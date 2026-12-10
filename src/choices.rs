@@ -20773,4 +20773,15 @@ fn apply_champions_modifiers(moves: &mut HashMap<Choices, Choice>) {
     });
     moves.get_mut(&Choices::TRIPLEDIVE).unwrap().base_power = 35.0;
     moves.get_mut(&Choices::TROPKICK).unwrap().base_power = 85.0;
+    // (PokeSim fork) Champions v1.3.0's balance patch (Showdown 2026-12-02, data/mods/champions/moves.ts)
+    moves.get_mut(&Choices::FROSTBREATH).unwrap().accuracy = 100.0;
+    moves.get_mut(&Choices::METALSOUND).unwrap().accuracy = 100.0;
+    moves.get_mut(&Choices::SCREECH).unwrap().accuracy = 100.0;
+    moves.get_mut(&Choices::STEELWING).unwrap().accuracy = 100.0;
+    moves.get_mut(&Choices::ROCKSLIDE).unwrap().accuracy = 95.0;
+    moves.get_mut(&Choices::ROCKSLIDE).unwrap().secondaries = Some(vec![Secondary {
+        chance: 20.0,
+        target: MoveTarget::Opponent,
+        effect: Effect::VolatileStatus(PokemonVolatileStatus::FLINCH),
+    }]);
 }

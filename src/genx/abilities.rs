@@ -359,6 +359,9 @@ define_enum_with_from_str! {
         PIERCINGDRILL,
         EELEVATE,
         FIREMANE,
+        // (PokeSim fork) Pokemon Champions v1.3.0 (Showdown 2026-12): available in its formats
+        AURAGUARD,
+        SPECIALORDER,
     },
     default = NONE
 }
@@ -457,6 +460,7 @@ fn mold_breaker_ignores(ability: &Abilities) -> bool {
         | Abilities::DAZZLING
         | Abilities::DISGUISE
         | Abilities::FLUFFY
+        | Abilities::AURAGUARD
         | Abilities::QUEENLYMAJESTY
         | Abilities::WATERBUBBLE
         | Abilities::ICESCALES
@@ -1513,6 +1517,17 @@ pub fn ability_on_switch_in(
                     amount: 1,
                 }));
         }
+        // (PokeSim fork) Champions' Tatsugiri: +1 Sp. Atk as it comes in (Showdown's onStart)
+        Abilities::SPECIALORDER => {
+            attacking_side.special_attack_boost += 1;
+            instructions
+                .instruction_list
+                .push(Instruction::Boost(BoostInstruction {
+                    side_ref: *side_ref,
+                    stat: PokemonBoostableStat::SpecialAttack,
+                    amount: 1,
+                }));
+        }
         Abilities::SLOWSTART => {
             instructions
                 .instruction_list
@@ -2304,11 +2319,14 @@ pub fn ability_modify_attack_being_used(
                 attacker_choice.base_power *= 1.3;
             }
         }
+        // (PokeSim fork) physical moves only, as Showdown's (special ones were boosted too); Champions doubles them
+        // (v1.3.0, Showdown 2026-12)
         Abilities::TOXICBOOST => {
-            if attacking_pkmn.status == PokemonStatus::POISON
-                || attacking_pkmn.status == PokemonStatus::TOXIC
+            if (attacking_pkmn.status == PokemonStatus::POISON
+                || attacking_pkmn.status == PokemonStatus::TOXIC)
+                && attacker_choice.category == MoveCategory::Physical
             {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.base_power *= if cfg!(feature = "champions") { 2.0 } else { 1.5 };
             }
         }
         _ => {}
@@ -2849,6 +2867,12 @@ pub fn ability_modify_attack_against(
             }
             if attacker_choice.move_type == PokemonType::FIRE {
                 attacker_choice.base_power *= 2.0;
+            }
+        }
+        // (PokeSim fork) Champions: contact moves deal half (Fluffy without its fire weakness)
+        Abilities::AURAGUARD => {
+            if attacker_choice.flags.contact {
+                attacker_choice.base_power *= 0.5;
             }
         }
         Abilities::PUNKROCK => {
