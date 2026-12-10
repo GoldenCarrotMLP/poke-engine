@@ -183,6 +183,28 @@ fn z_move_spent(side: &Side) -> bool {
     true
 }
 
+// (PokeSim fork) a side's Tera is gone: used, or nobody left standing who could use it (no living Pokemon with a Tera
+// type; PokeSim's sim gives a Typeless one to those that may not Terastallize, e.g. a Gym Leader's team but its ace).
+// An unused Tera dies with the last Pokemon that could use it, so going down holding it costs as much as using it.
+#[cfg(feature = "terastallization")]
+fn tera_spent(side: &Side, used: bool) -> bool {
+    if used {
+        return true;
+    }
+    let mut iter = side.pokemon.into_iter();
+    while let Some(p) = iter.next() {
+        if p.hp > 0 && p.tera_type != PokemonType::TYPELESS {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(not(feature = "terastallization"))]
+fn tera_spent(_side: &Side, used: bool) -> bool {
+    used
+}
+
 pub fn evaluate(state: &State) -> f32 {
     let mut score = 0.0;
 
@@ -228,7 +250,7 @@ pub fn evaluate(state: &State) -> f32 {
             s1_used_tera = true;
         }
     }
-    if s1_used_tera {
+    if tera_spent(&state.side_one, s1_used_tera) {
         score += USED_TERA;
     }
     if z_move_spent(&state.side_one) {
@@ -277,7 +299,7 @@ pub fn evaluate(state: &State) -> f32 {
             s2_used_tera = true;
         }
     }
-    if s2_used_tera {
+    if tera_spent(&state.side_two, s2_used_tera) {
         score -= USED_TERA;
     }
     if z_move_spent(&state.side_two) {
