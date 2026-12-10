@@ -5,7 +5,10 @@ use poke_engine::choices::Choices;
 use poke_engine::engine::generate_instructions::generate_instructions_from_move_pair;
 use poke_engine::engine::state::{MoveChoice, PokemonVolatileStatus};
 use poke_engine::instruction::{Instruction, StateInstructions};
+use poke_engine::engine::evaluate::evaluate;
+use poke_engine::search::{expectiminimax_search, pick_safest};
 use poke_engine::state::{PokemonMoveIndex, PokemonType, SideReference, State};
+use std::sync::{Arc, Mutex};
 
 fn generate(state: &mut State, one: MoveChoice, two: MoveChoice) -> Vec<StateInstructions> {
     let before = format!("{:?}", state);
@@ -170,4 +173,75 @@ fn test_tera_and_z_in_one_turn() {
     state.side_one.get_active().tera_type = PokemonType::TYPELESS;
     let (s1, _) = state.get_all_options();
     assert!(!s1.iter().any(|c| matches!(c, MoveChoice::MoveTeraZ(_))), "no Tera allowed: no Tera + Z");
+}
+
+// ---- When the Z-Move is worth spending (owner 2026-12-10: "it should cost if there's no other moves that KO the opponent";
+// with nothing that knocks out, "right away"): its cost in the evaluation is a tie-breaker (USED_Z_MOVE), so a depth-1
+// search between Flamethrower (90) and Inferno Overdrive (175) keeps it when Flamethrower knocks out as well and spends it
+// otherwise. ----
+
+fn pick(state: &mut State) -> MoveChoice {
+    let s1 = vec![MoveChoice::Move(PokemonMoveIndex::M0), MoveChoice::MoveZ(PokemonMoveIndex::M0)];
+    let s2 = vec![MoveChoice::None];
+    let scores = expectiminimax_search(state, 1, s1.clone(), s2.clone(), false, &Arc::new(Mutex::new(true)));
+    let (best, _) = pick_safest(&scores, s1.len(), s2.len());
+    s1[best].clone()
+}
+
+// The damage in the likeliest branch (no critical hit).
+fn typical_damage(instructions: &[StateInstructions]) -> i16 {
+    let likeliest = instructions
+        .iter()
+        .max_by(|a, b| a.percentage.partial_cmp(&b.percentage).unwrap())
+        .unwrap();
+    likeliest
+        .instruction_list
+        .iter()
+        .map(|i| match i {
+            Instruction::Damage(d) if d.side_ref == SideReference::SideTwo => d.damage_amount,
+            _ => 0,
+        })
+        .sum()
+}
+
+#[test]
+fn test_a_knockout_an_ordinary_move_gets_keeps_the_z_move() {
+    let mut state = fire_state();
+    state.side_two.get_active().hp = 1;
+    assert_eq!(pick(&mut state), MoveChoice::Move(PokemonMoveIndex::M0));
+}
+
+#[test]
+fn test_a_knockout_only_the_z_move_gets_spends_it() {
+    let mut state = fire_state();
+    let plain = typical_damage(&generate(&mut state, MoveChoice::Move(PokemonMoveIndex::M0), MoveChoice::None));
+    let z = typical_damage(&generate(&mut state, MoveChoice::MoveZ(PokemonMoveIndex::M0), MoveChoice::None));
+    assert!(z > plain + 2, "plain {} z {}", plain, z);
+    state.side_two.get_active().hp = (plain + z) / 2;
+    assert_eq!(pick(&mut state), MoveChoice::MoveZ(PokemonMoveIndex::M0));
+}
+
+#[test]
+fn test_with_nothing_knocking_out_the_z_move_goes_right_away() {
+    let mut state = fire_state();
+    state.side_two.get_active().hp = 300;
+    state.side_two.get_active().maxhp = 300;
+    assert_eq!(pick(&mut state), MoveChoice::MoveZ(PokemonMoveIndex::M0));
+}
+
+// A side whose crystal holders all fainted has lost its Z-Move as surely as one that used it: holding it to the end buys
+// nothing. While the holder stands, using it costs only the tie-breaker.
+#[test]
+fn test_a_fainted_holder_has_spent_its_z_move() {
+    let state = fire_state();
+    let mut used = fire_state();
+    used.side_one.z_move_used = true;
+    let cost = evaluate(&state) - evaluate(&used);
+    assert!(cost > 0.0 && cost <= 10.0, "a tie-breaker: {}", cost);
+    let mut down = fire_state();
+    down.side_one.get_active().hp = 0;
+    let mut down_used = fire_state();
+    down_used.side_one.get_active().hp = 0;
+    down_used.side_one.z_move_used = true;
+    assert_eq!(evaluate(&down), evaluate(&down_used), "its holder down: spent either way");
 }

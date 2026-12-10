@@ -2,15 +2,18 @@ use super::abilities::Abilities;
 use super::items::Items;
 use super::state::PokemonVolatileStatus;
 use crate::choices::MoveCategory;
-use crate::state::{Pokemon, PokemonStatus, Side, State};
+use crate::state::{Pokemon, PokemonStatus, PokemonType, Side, State};
 
 const POKEMON_ALIVE: f32 = 30.0;
 const POKEMON_HP: f32 = 100.0;
 const USED_TERA: f32 = -75.0;
-// (PokeSim fork) a spent Z-Move, as a spent Tera: the search keeps it unless it buys more than this (a plain knockout
-// isn't worth the side's one Z-Move). A side that can't use one (locked: z_move_used from the start) pays it on every
-// leaf alike, so it changes nothing there.
-const USED_Z_MOVE: f32 = -60.0;
+// (PokeSim fork) a spent Z-Move costs the side a tie-breaker, not a reserve (owner 2026-12-10: "it should cost if there's
+// no other moves that KO the opponent", and with nothing that knocks out, "right away"): an ordinary move that does as well
+// wins (the knockout Moonblast gets anyway), and the Z-Move goes whenever it buys more than this (a knockout only it gets,
+// or its extra damage). It cost 60 until then, so a Gym Leader kept it unless it bought half a healthy Pokemon's worth, and
+// Pell's Ninetales-Alola fainted holding its Fairium Z. A side that can no longer use one pays it too (z_move_spent: its
+// holders fainted), so holding it to the end buys nothing; a side that never could pays it on every leaf alike.
+const USED_Z_MOVE: f32 = -5.0;
 
 const POKEMON_ATTACK_BOOST: f32 = 30.0;
 const POKEMON_DEFENSE_BOOST: f32 = 15.0;
@@ -160,6 +163,26 @@ fn evaluate_pokemon(pokemon: &Pokemon) -> f32 {
     score
 }
 
+// (PokeSim fork) a side's Z-Move is gone: used, or nobody left who could use it (no Pokemon still standing holds a crystal
+// with a move of its type).
+fn z_move_spent(side: &Side) -> bool {
+    if side.z_move_used {
+        return true;
+    }
+    let mut iter = side.pokemon.into_iter();
+    while let Some(p) = iter.next() {
+        if p.hp > 0 && p.z_crystal != PokemonType::TYPELESS {
+            let mut moves = p.moves.into_iter();
+            while let Some(m) = moves.next() {
+                if super::zpower::can_z_move(p.z_crystal, &m.choice) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 pub fn evaluate(state: &State) -> f32 {
     let mut score = 0.0;
 
@@ -208,7 +231,7 @@ pub fn evaluate(state: &State) -> f32 {
     if s1_used_tera {
         score += USED_TERA;
     }
-    if state.side_one.z_move_used {
+    if z_move_spent(&state.side_one) {
         score += USED_Z_MOVE;
     }
     let mut iter = state.side_two.pokemon.into_iter();
@@ -257,7 +280,7 @@ pub fn evaluate(state: &State) -> f32 {
     if s2_used_tera {
         score -= USED_TERA;
     }
-    if state.side_two.z_move_used {
+    if z_move_spent(&state.side_two) {
         score -= USED_Z_MOVE;
     }
 
