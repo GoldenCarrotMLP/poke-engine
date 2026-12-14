@@ -20,11 +20,18 @@ pub fn can_z_move(crystal: PokemonType, choice: &Choice) -> bool {
     }
 }
 
+// The move a choice was picked as (a Z-Move attack's own move, not the TACKLE it plays as): what the side's Pokemon
+// knows, so a move saved for after a switch (the foe's U-turn) is found among its moves again.
+pub fn side_move(choice: &Choice) -> Choices {
+    if choice.z_move && choice.z_from != Choices::NONE { choice.z_from } else { choice.move_id }
+}
+
 // Turns an attack into its Z-Move: the Z power, no side effects, never misses, no priority, no contact.
 pub fn to_z_attack(choice: &mut Choice) {
     if let Some(bp) = z_base_power(choice.move_id) {
         choice.base_power = bp;
     }
+    choice.z_from = choice.move_id; // (the move it came from: the side's own, SideMove)
     choice.move_id = Choices::TACKLE; // (a plain move: no move-specific hooks run for the Z-Move)
     choice.accuracy = 100.0;
     choice.priority = 0;

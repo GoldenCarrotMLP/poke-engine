@@ -2241,7 +2241,7 @@ pub fn generate_instructions_from_move(
     {
         state
             .get_side(&attacking_side)
-            .switch_out_move_second_saved_move = choice.move_id;
+            .switch_out_move_second_saved_move = super::zpower::side_move(&choice);
         state.reverse_instructions(&incoming_instructions.instruction_list);
         final_instructions.push(incoming_instructions);
         return;
@@ -3733,14 +3733,14 @@ fn run_move(
                         instructions.instruction_list.push(
                             Instruction::SetSideTwoMoveSecondSwitchOutMove(
                                 SetSecondMoveSwitchOutMoveInstruction {
-                                    new_choice: defender_choice.move_id,
+                                    new_choice: super::zpower::side_move(&defender_choice),
                                     previous_choice: state
                                         .side_two
                                         .switch_out_move_second_saved_move,
                                 },
                             ),
                         );
-                        state.side_two.switch_out_move_second_saved_move = defender_choice.move_id;
+                        state.side_two.switch_out_move_second_saved_move = super::zpower::side_move(&defender_choice);
                     } else {
                         instructions.instruction_list.push(
                             Instruction::SetSideTwoMoveSecondSwitchOutMove(
@@ -3752,7 +3752,7 @@ fn run_move(
                                 },
                             ),
                         );
-                        state.side_two.switch_out_move_second_saved_move = defender_choice.move_id;
+                        state.side_two.switch_out_move_second_saved_move = super::zpower::side_move(&defender_choice);
                     }
                 }
             }
@@ -3786,14 +3786,14 @@ fn run_move(
                         instructions.instruction_list.push(
                             Instruction::SetSideOneMoveSecondSwitchOutMove(
                                 SetSecondMoveSwitchOutMoveInstruction {
-                                    new_choice: defender_choice.move_id,
+                                    new_choice: super::zpower::side_move(&defender_choice),
                                     previous_choice: state
                                         .side_one
                                         .switch_out_move_second_saved_move,
                                 },
                             ),
                         );
-                        state.side_one.switch_out_move_second_saved_move = defender_choice.move_id;
+                        state.side_one.switch_out_move_second_saved_move = super::zpower::side_move(&defender_choice);
                     } else {
                         instructions.instruction_list.push(
                             Instruction::SetSideOneMoveSecondSwitchOutMove(
@@ -3805,7 +3805,7 @@ fn run_move(
                                 },
                             ),
                         );
-                        state.side_one.switch_out_move_second_saved_move = defender_choice.move_id;
+                        state.side_one.switch_out_move_second_saved_move = super::zpower::side_move(&defender_choice);
                     }
                 }
             }

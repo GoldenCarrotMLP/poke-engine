@@ -245,3 +245,29 @@ fn test_a_fainted_holder_has_spent_its_z_move() {
     down_used.side_one.z_move_used = true;
     assert_eq!(evaluate(&down), evaluate(&down_used), "its holder down: spent either way");
 }
+
+// (2026-12-13, Boss Rush) The foe's U-turn goes first: the Z-Move user's move is saved for after the switch-in. A Z-Move
+// attack plays as TACKLE (to_z_attack), which the Pokemon doesn't know: the saved move found nothing, side one had no
+// option at all and the threaded search panicked ("index out of bounds: the len is 0"). The saved move is the one the
+// Pokemon knows (zpower::side_move), and a side never ends up with no option (State::get_all_options).
+#[test]
+fn test_a_z_move_saved_behind_the_foes_u_turn_is_still_an_option() {
+    let mut state = fire_state();
+    state.side_one.get_active().speed = 50;
+    state.side_two.get_active().speed = 150;
+    state.side_two.get_active().replace_move(PokemonMoveIndex::M0, Choices::UTURN);
+    let instructions = generate(&mut state, MoveChoice::MoveZ(PokemonMoveIndex::M0), MoveChoice::Move(PokemonMoveIndex::M0));
+    assert!(!instructions.is_empty());
+    for branch in &instructions {
+        let mut after = state.clone();
+        after.apply_instructions(&branch.instruction_list);
+        if !after.side_two.force_switch {
+            continue;
+        }
+        let (s1, s2) = after.get_all_options();
+        assert!(!s2.is_empty(), "side two picks who comes in");
+        assert!(s1.contains(&MoveChoice::Move(PokemonMoveIndex::M0)), "Flamethrower waits for the switch-in: {:?}", s1);
+        return;
+    }
+    panic!("no branch where the U-turn switched side two out first");
+}

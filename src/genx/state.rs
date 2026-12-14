@@ -1299,7 +1299,21 @@ impl State {
         (s1_options, s2_options)
     }
 
+    // Each side's options; never empty (PokeSim fork, 2026-12-13): the search indexes both lists, and an empty one (a
+    // move saved for after the foe's U-turn that the Pokemon no longer has) panicked it ("index out of bounds: the len is
+    // 0"): such a side waits (None) instead.
     pub fn get_all_options(&self) -> (Vec<MoveChoice>, Vec<MoveChoice>) {
+        let (mut side_one_options, mut side_two_options) = self.get_all_options_unchecked();
+        if side_one_options.is_empty() {
+            side_one_options.push(MoveChoice::None);
+        }
+        if side_two_options.is_empty() {
+            side_two_options.push(MoveChoice::None);
+        }
+        (side_one_options, side_two_options)
+    }
+
+    fn get_all_options_unchecked(&self) -> (Vec<MoveChoice>, Vec<MoveChoice>) {
         let mut side_one_options: Vec<MoveChoice> = Vec::with_capacity(9);
         let mut side_two_options: Vec<MoveChoice> = Vec::with_capacity(9);
 

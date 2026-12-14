@@ -20544,6 +20544,9 @@ pub struct Choice {
     pub first_move: bool,
     pub sleep_talk_move: bool,
     pub z_move: bool, // (PokeSim fork: a Z-Move, genx/zpower.rs)
+    // (PokeSim fork) The move a Z-Move attack was made from (to_z_attack turns move_id into TACKLE): the move the side
+    // still has, e.g. for the second half of a turn after the foe's U-turn. NONE for anything else.
+    pub z_from: Choices,
 }
 
 impl fmt::Debug for Choice {
@@ -20674,6 +20677,7 @@ impl Default for Choice {
             first_move: true,
             sleep_talk_move: false,
             z_move: false,
+            z_from: Choices::NONE,
         }
     }
 }
