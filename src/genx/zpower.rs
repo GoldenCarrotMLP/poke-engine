@@ -38,6 +38,20 @@ pub fn to_z_attack(choice: &mut Choice) {
     choice.flags.contact = false;
     choice.flags.drag = false;
     choice.flags.pivot = false;
+    // (a Z-Move never charges or recharges, and has none of its move's kinds that abilities or items read: Showdown's
+    // Z-Moves carry no such flags. Z-Fly kept Fly's charge and the engine stopped: "Invalid choice for charge: TACKLE")
+    choice.flags.charge = false;
+    choice.flags.recharge = false;
+    choice.flags.bite = false;
+    choice.flags.bullet = false;
+    choice.flags.pulse = false;
+    choice.flags.punch = false;
+    choice.flags.slicing = false;
+    choice.flags.sound = false;
+    choice.flags.wind = false;
+    choice.flags.powder = false;
+    choice.flags.heal = false;
+    choice.flags.reflectable = false;
     choice.drain = None;
     choice.recoil = None;
     choice.crash = None;
